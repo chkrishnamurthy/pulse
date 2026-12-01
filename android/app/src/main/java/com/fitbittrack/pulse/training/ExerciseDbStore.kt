@@ -11,15 +11,22 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -152,34 +159,42 @@ class ExerciseDbStore(
     /** Saves the animations of these Pulse exercises, one by one. Stops when told, when Wi-Fi goes ([wifiOnly]) or after trouble. */
     suspend fun saveFor(exerciseIds: Collection<String>, wifiOnly: Boolean, stop: () -> Boolean = { false }): Int {
         val edbIds = exerciseIds.mapNotNull { id -> EdbRules.edbIdOf(id) ?: dao.link(id)?.takeIf { it.how != LinkHow.Declined }?.edbId }.distinct()
-        return saveEdb(edbIds, wifiOnly, stop, progress = false)
+        return saveEdb(edbIds, wifiOnly, stop, progress = false).saved
     }
 
-    private suspend fun saveEdb(edbIds: List<String>, wifiOnly: Boolean, stop: () -> Boolean, progress: Boolean): Int {
+    /** How far a run of downloads got: how many were saved, and whether it went through the whole list. */
+    private data class Run(val saved: Int, val complete: Boolean)
+
+    private suspend fun saveEdb(edbIds: List<String>, wifiOnly: Boolean, stop: () -> Boolean, progress: Boolean): Run {
         val missing = edbIds.filter { !saved(it) }
         var done = edbIds.size - missing.size
         var n = 0
+        var complete = false
         if (progress) _status.update { it.copy(all = done to edbIds.size) }
         try {
             for (id in missing) {
-                if (stop() || paused() || (wifiOnly && !onWifi())) break
+                if (stop() || paused() || (wifiOnly && !onWifi())) return Run(n, false)
                 val got = get(id)
-                if (got == Got.Stop) break
+                if (got == Got.Stop) return Run(n, false)
                 done++
                 if (got == Got.Saved) n++
                 val added = if (got == Got.Saved) file(id).length() else 0L
                 if (progress) _status.update { it.copy(all = done to edbIds.size, saved = it.saved + if (got == Got.Saved) 1 else 0, bytes = it.bytes + added) }
             }
+            complete = true
         } finally {
             // Also when stopped by the user, so the page shows the real count and space.
             if (progress) _status.update { it.copy(all = null) }
             withContext(NonCancellable) { refreshStatus() }
         }
-        return n
+        return Run(n, complete)
     }
 
-    /** Every animation. Wi-Fi only; can be stopped and picks up again later. */
-    suspend fun saveAll(stop: () -> Boolean): Int = saveEdb(dao.edbIds().sorted(), wifiOnly = true, stop, progress = true)
+    /** Every animation. Wi-Fi only; can be stopped and picks up again later. True when it got through the whole list. */
+    suspend fun saveAll(stop: () -> Boolean): Boolean = saveEdb(dao.edbIds().sorted(), wifiOnly = true, stop, progress = true).complete
+
+    /** The user pressed "Stop downloading". Then a stopped download is not picked up again by itself. */
+    @Volatile private var stoppedByUser = false
 
     fun deleteAnimations() {
         dir.listFiles().orEmpty().forEach { it.delete() }
@@ -209,18 +224,30 @@ class ExerciseDbStore(
         WorkManager.getInstance(context).enqueueUniqueWork(AHEAD, ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<EdbWorker>().setConstraints(wifi).setInputData(workDataOf(JOB to AHEAD)).build())
     }
 
+    /**
+     * Downloads every animation in a foreground job with a notification ([EdbWorker]), so it keeps going when the user
+     * leaves the page or the app. REPLACE: a tap always starts now, instead of waiting behind a run Android put off.
+     * Saved files stay, so a new run only gets what is still missing.
+     */
     fun startSaveAll() {
+        stoppedByUser = false
         val wifi = Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build()
-        _status.update { it.copy(busy = "Waiting for Wi-Fi…") }
-        WorkManager.getInstance(context).enqueueUniqueWork(ALL, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<EdbWorker>().setConstraints(wifi).setInputData(workDataOf(JOB to ALL)).build())
+        _status.update { it.copy(busy = WAITING) }
+        WorkManager.getInstance(context).enqueueUniqueWork(ALL, ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<EdbWorker>().setConstraints(wifi).setInputData(workDataOf(JOB to ALL)).build())
     }
 
     fun stopSaveAll() {
+        stoppedByUser = true
         WorkManager.getInstance(context).cancelUniqueWork(ALL)
         _status.update { it.copy(all = null, busy = null) }
     }
 
-    internal suspend fun runJob(job: String, stopped: () -> Boolean) {
+    internal fun pausedByAndroid() {
+        if (!stoppedByUser && !paused()) _status.update { it.copy(all = null, busy = WAITING_AGAIN) }
+    }
+
+    /** Runs one background job. False when "download all" stopped before the end and should go on later by itself. */
+    internal suspend fun runJob(job: String, stopped: () -> Boolean): Boolean {
         when (job) {
             DAILY -> {
                 syncList()
@@ -230,9 +257,15 @@ class ExerciseDbStore(
             ALL -> {
                 _status.update { it.copy(busy = null) }
                 syncList()
-                saveAll(stopped)
+                val complete = saveAll(stopped)
+                // Android stopped it, or Wi-Fi went: say so, and go on later. Not after the user's stop or when ExerciseDB is resting.
+                if (!complete && !stoppedByUser && !paused() && _status.value.problem == null) {
+                    _status.update { it.copy(busy = WAITING_AGAIN) }
+                    return false
+                }
             }
         }
+        return true
     }
 
     companion object {
@@ -243,14 +276,43 @@ class ExerciseDbStore(
         private const val FIRST = "edb-first"
         private const val DAILY = "edb-daily"
         private const val AHEAD = "edb-ahead"
-        private const val ALL = "edb-all"
+        internal const val ALL = "edb-all"
+        const val WAITING = "Waiting for Wi-Fi…"
+        const val WAITING_AGAIN = "Paused. Pulse goes on by itself on Wi-Fi."
     }
 }
 
 class EdbWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val job = inputData.getString(ExerciseDbStore.JOB) ?: return Result.failure()
-        TrainingGraph.exerciseDb(applicationContext).runJob(job) { isStopped }
-        return Result.success()
+        val store = TrainingGraph.exerciseDb(applicationContext)
+        if (job != ExerciseDbStore.ALL) {
+            store.runJob(job) { isStopped }
+            return Result.success()
+        }
+        // A foreground job has no 10-minute limit and goes on while Pulse is closed. Android may refuse when the
+        // run starts in the background (a retry); then it runs as a plain job and picks up again later.
+        val foreground = try {
+            setForeground(EdbNotice.info(applicationContext, id, null)); true
+        } catch (_: Exception) {
+            false
+        }
+        val complete = coroutineScope {
+            val notice = if (foreground) launch {
+                store.status.map { it.all }.distinctUntilChanged().conflate().collect {
+                    runCatching { setForeground(EdbNotice.info(applicationContext, id, it)) }
+                    delay(1_000)
+                }
+            } else null
+            try {
+                store.runJob(job) { isStopped }
+            } finally {
+                notice?.cancel()
+                // Android stopped the job (limits, Wi-Fi gone): it runs again by itself, so the page says so.
+                // Not after Stop (on the page or in the notification), which cancels it for good.
+                if (isStopped && stopReason != WorkInfo.STOP_REASON_CANCELLED_BY_APP) store.pausedByAndroid()
+            }
+        }
+        return if (complete) Result.success() else Result.retry()
     }
 }

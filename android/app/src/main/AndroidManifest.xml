@@ -22,6 +22,8 @@
     <!-- Android asks for one sensor permission with that kind of service. This one needs no question; Pulse does not use fast sensors. -->
     <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" tools:ignore="HighSamplingRate" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- "Download all" exercise animations: a notification keeps it going when Pulse is closed. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <!-- Live steps: the phone's own step sensor, only while Pulse is open. Asked only when the user switches it on. -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
@@ -88,6 +90,8 @@
         </activity-alias>
 
         <service android:name=".training.WorkoutService" android:exported="false" android:foregroundServiceType="health" />
+        <!-- WorkManager's own service, for the "Download all" animations job (EdbWorker). -->
+        <service android:name="androidx.work.impl.foreground.SystemForegroundService" android:foregroundServiceType="dataSync" tools:node="merge" />
 
         <!-- Home-screen widgets (Jetpack Glance). One receiver per widget. -->
         <receiver android:name=".ui.widget.SmartWidgetReceiver" android:exported="false" android:label="Pulse · Smart">

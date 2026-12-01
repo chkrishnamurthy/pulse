@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import com.fitbittrack.pulse.training.EdbEntity
 import com.fitbittrack.pulse.training.EdbRules
 import com.fitbittrack.pulse.training.EdbStatus
+import com.fitbittrack.pulse.training.ExerciseDbStore
 import com.fitbittrack.pulse.training.ExerciseEntity
 import com.fitbittrack.pulse.ui.components.BigValue
 import com.fitbittrack.pulse.ui.components.DetailPage
@@ -60,7 +61,8 @@ fun AnimationsScreen(
             status.all?.let { (done, all) -> Text("Downloading: %,d of %,d".format(done, all), style = MaterialTheme.typography.bodyMedium, color = c.activeLabel) }
         }
         Hint("Pulse saves an animation when you open an exercise, before a planned workout, and for your plan and favourites on Wi-Fi.")
-        val running = status.all != null || status.busy == "Waiting for Wi-Fi…"
+        val running = status.all != null || status.busy == ExerciseDbStore.WAITING || status.busy == ExerciseDbStore.WAITING_AGAIN
+        if (running) Hint("You can leave this page or close Pulse. The download goes on, with a notification.")
         if (running) SideButton("Stop downloading", onClick = onStop)
         else MainButton(
             "Download all (about ${megabytes(((if (status.listed > 0) status.listed else 1500) - status.saved).coerceAtLeast(0) * 124_000L)}, Wi-Fi only)",
