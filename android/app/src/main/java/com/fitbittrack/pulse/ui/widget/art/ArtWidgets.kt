@@ -101,22 +101,7 @@ private fun Content(context: Context, config: WidgetConfig, data: ArtData) {
     }
     Box(GlanceModifier.fillMaxSize().clickable(open(context, config.tap))) {
         Image(ImageProvider(bitmap), spoken(config.design, data), GlanceModifier.fillMaxSize(), ContentScale.Fit)
-        if (config.design == WidgetDesign.AskBar && data.signedIn) AskTaps(context, box.width, box.height)
         if (config.refresh && data.signedIn && box.width >= 110.dp) RefreshButton(config.design.refreshSpot)
-    }
-}
-
-/** See-through buttons over the three drawn questions. */
-@Composable
-private fun AskTaps(context: Context, width: Dp, height: Dp) {
-    Column(GlanceModifier.fillMaxSize()) {
-        Spacer(GlanceModifier.height(height * 0.52f))
-        Row(GlanceModifier.fillMaxWidth().height(height * 0.48f)) {
-            ArtSmall.QUESTIONS.forEachIndexed { i, q ->
-                val share = ArtSmall.ASK_SPLIT[i + 1] - ArtSmall.ASK_SPLIT[i]
-                Box(GlanceModifier.width(width * share).height(height * 0.48f).clickable(open(context, WidgetTap.Ask, i)).semantics { contentDescription = q }) {}
-            }
-        }
     }
 }
 
@@ -135,7 +120,7 @@ private fun RefreshButton(spot: RefreshSpot) {
     }
 }
 
-private fun open(context: Context, tap: WidgetTap, question: Int? = null): Action = actionStartActivity(WidgetOpen.intent(context, tap, question))
+private fun open(context: Context, tap: WidgetTap): Action = actionStartActivity(WidgetOpen.intent(context, tap))
 
 /** What a screen reader says for the picture. */
 internal fun spoken(design: WidgetDesign, d: ArtData): String {
@@ -196,21 +181,19 @@ object ArtWidgets {
     }
 }
 
-/** A page a widget asks the app to open. [question] is a place in [ArtSmall.QUESTIONS]: never free text, because any app can start ours. */
-data class WidgetOpen(val tap: WidgetTap, val question: String?) {
+/** A page a widget asks the app to open. */
+data class WidgetOpen(val tap: WidgetTap) {
     companion object {
         private const val TAP = "pulse.widget.tap"
-        private const val QUESTION = "pulse.widget.question"
 
-        fun intent(context: Context, tap: WidgetTap, question: Int? = null): Intent = Intent(context, MainActivity::class.java)
+        fun intent(context: Context, tap: WidgetTap): Intent = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(TAP, tap.name)
-            .apply { if (question != null) putExtra(QUESTION, question) }
 
         fun from(intent: Intent?): WidgetOpen? {
             if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
             val tap = WidgetTap.entries.firstOrNull { it.name == intent.getStringExtra(TAP) } ?: return null
-            return WidgetOpen(tap, ArtSmall.QUESTIONS.getOrNull(intent.getIntExtra(QUESTION, -1)).takeIf { tap == WidgetTap.Ask })
+            return WidgetOpen(tap)
         }
     }
 }

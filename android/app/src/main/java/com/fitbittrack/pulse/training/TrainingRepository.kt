@@ -455,6 +455,7 @@ class TrainingRepository(
             savedAtMs = now().toEpochMilli(), exercises = dao.allExercises(), aliases = dao.aliases(), programs = dao.allPrograms(), revisions = dao.allRevisions(),
             enrollments = dao.allEnrollments(), planned = dao.allPlanned(), sessions = dao.allSessions().filter { it.state != SessionState.Discarded }, sessionExercises = dao.allSessionExercises(),
             sets = dao.allSets(), batches = dao.allBatches(), refs = dao.allRefs(), links = dao.allLinks(), settings = TrainingSettings.encode(settingsNow()),
+            runs = dao.savedRuns(), runChunks = dao.savedRunChunks(),
         )
         json.encodeToString(BackupFile.serializer(), file)
     }
@@ -463,6 +464,7 @@ class TrainingRepository(
     fun readBackup(text: String): BackupFile = Backups.read(text)
 
     suspend fun restore(b: BackupFile) = lock.withLock {
+        require(dao.openRuns() == 0) { "Finish your run first." }
         dao.replaceAll(b)
         // Health Connect needs its own yes on this phone, so it never comes back switched on by itself.
         prefs.set(TrainingSettings.decode(b.settings).copy(healthConnect = false))
@@ -472,7 +474,10 @@ class TrainingRepository(
     }
 
     suspend fun deleteAll() {
-        lock.withLock { dao.wipe() }
+        lock.withLock {
+            require(dao.openRuns() == 0) { "Finish your run first." }
+            dao.wipe()
+        }
         seed()
         mergeExerciseDb()
     }
@@ -549,11 +554,12 @@ object Backups {
             throw IllegalArgumentException("This is not a Pulse training file.")
         }
         require(b.format <= BackupFile.FORMAT) { "This file is from a newer Pulse. Update Pulse first." }
-        require(b.exercises.isNotEmpty() || b.sessions.isNotEmpty() || b.programs.isNotEmpty()) { "This file is empty." }
+        require(b.exercises.isNotEmpty() || b.sessions.isNotEmpty() || b.programs.isNotEmpty() || b.runs.isNotEmpty()) { "This file is empty." }
         val ids = b.sessions.map { it.id }.toSet()
         val ex = b.sessionExercises.filter { it.sessionId in ids }
         val exIds = ex.map { it.id }.toSet()
         b.revisions.forEach { r -> try { decodePlan(r.doc) } catch (_: Exception) { throw IllegalArgumentException("A plan in this file is damaged.") } }
-        return b.copy(sessionExercises = ex, sets = b.sets.filter { it.sessionExerciseId in exIds })
+        val runIds = b.runs.map { it.id }.toSet()
+        return b.copy(sessionExercises = ex, sets = b.sets.filter { it.sessionExerciseId in exIds }, runChunks = b.runChunks.filter { it.runId in runIds })
     }
 }

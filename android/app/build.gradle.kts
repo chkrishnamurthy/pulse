@@ -74,6 +74,9 @@ dependencies {
 
     // Google sign-in (Google Identity Services authorization API)
     implementation(libs.play.services.auth)
+    // GPS for runs and walks
+    implementation(libs.play.services.location)
+    implementation(libs.maplibre.android)
     implementation(libs.kotlinx.coroutines.play.services)
 
     // Calling the Google Health API

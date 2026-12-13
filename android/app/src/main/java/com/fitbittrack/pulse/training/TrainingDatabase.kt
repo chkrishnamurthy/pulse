@@ -14,6 +14,9 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Update
+import com.fitbittrack.pulse.run.RunChunkEntity
+import com.fitbittrack.pulse.run.RunDao
+import com.fitbittrack.pulse.run.RunEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 
@@ -275,6 +278,15 @@ abstract class TrainingDao {
     @Insert abstract suspend fun addEnrollments(rows: List<EnrollmentEntity>)
     @Insert abstract suspend fun addBatches(rows: List<ImportBatchEntity>)
 
+    // ---- runs and walks (the rest of them is in RunDao)
+    @Query("SELECT * FROM run WHERE state = 'Saved'") abstract suspend fun savedRuns(): List<RunEntity>
+    @Query("SELECT c.* FROM run_chunk c JOIN run r ON r.id = c.runId WHERE r.state = 'Saved' ORDER BY c.runId, c.seq") abstract suspend fun savedRunChunks(): List<RunChunkEntity>
+    @Query("SELECT COUNT(*) FROM run WHERE state = 'Open'") abstract suspend fun openRuns(): Int
+    @Insert abstract suspend fun addRuns(rows: List<RunEntity>)
+    @Insert abstract suspend fun addRunChunks(rows: List<RunChunkEntity>)
+    @Query("DELETE FROM run") abstract suspend fun wipeRuns()
+    @Query("DELETE FROM run_chunk") abstract suspend fun wipeRunChunks()
+
     @Query("DELETE FROM exercise") abstract suspend fun wipeExercises()
     @Query("DELETE FROM exercise_alias") abstract suspend fun wipeAliases()
     @Query("DELETE FROM program") abstract suspend fun wipePrograms()
@@ -292,6 +304,7 @@ abstract class TrainingDao {
     open suspend fun wipe() {
         wipeSets(); wipeSessionExercises(); wipeSessions(); wipeRefs(); wipeBatches(); wipePlanned(); wipeUndo()
         wipeEnrollments(); wipeRevisions(); wipePrograms(); wipeAliases(); wipeLinks(); wipeExercises()
+        wipeRunChunks(); wipeRuns()
     }
 
     /** Puts a whole backup in place of everything. All or nothing. */
@@ -300,6 +313,7 @@ abstract class TrainingDao {
         wipe()
         addExercises(b.exercises); putAliases(b.aliases); addPrograms(b.programs); addRevisions(b.revisions); addEnrollments(b.enrollments)
         putPlanned(b.planned); putSessions(b.sessions); putSessionExercises(b.sessionExercises); putSets(b.sets); addBatches(b.batches); putRefs(b.refs); putLinks(b.links)
+        addRuns(b.runs); addRunChunks(b.runChunks)
     }
 
     @Transaction
@@ -364,15 +378,16 @@ abstract class TrainingDao {
     entities = [
         ExerciseEntity::class, AliasEntity::class, ProgramEntity::class, RevisionEntity::class, EnrollmentEntity::class, PlannedEntity::class,
         SessionEntity::class, SessionExerciseEntity::class, SetEntity::class, ImportBatchEntity::class, ImportRefEntity::class, UndoEntity::class,
-        EdbEntity::class, EdbLinkEntity::class,
+        EdbEntity::class, EdbLinkEntity::class, RunEntity::class, RunChunkEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
     // Each step only adds. Older layouts are in app/schemas; a device test opens version 1 and moves it up.
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class TrainingDatabase : RoomDatabase() {
     abstract fun dao(): TrainingDao
+    abstract fun runDao(): RunDao
 
     companion object {
         /** No destructive fallback here, ever: a missing migration must fail loudly in testing, not erase someone's training. */
@@ -400,6 +415,10 @@ data class BackupFile(
     /** Ties to ExerciseDB. Missing in older files: Pulse ties the same names again by itself. */
     val links: List<EdbLinkEntity> = emptyList(),
     val settings: Map<String, String> = emptyMap(),
+    /** Saved runs and walks, and what was recorded in them. Missing in older files. */
+    val runs: List<RunEntity> = emptyList(),
+    val runChunks: List<RunChunkEntity> = emptyList(),
 ) {
-    companion object { const val FORMAT = 1; const val MARK = "pulse-training" }
+    // 2: runs and walks. An older Pulse would drop them without a word, so it is told the file is newer.
+    companion object { const val FORMAT = 2; const val MARK = "pulse-training" }
 }

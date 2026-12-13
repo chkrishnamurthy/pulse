@@ -29,7 +29,7 @@ enum class WidgetLook(val label: String) {
 enum class RefreshSpot { TopEnd, BottomEnd, BottomStart }
 
 /** The page a tap on the widget opens. */
-enum class WidgetTap(val label: String) { Today("Today"), Goals("Calendar"), Sleep("Sleep"), Heart("Heart"), Trends("Trends"), Ask("Ask Pulse"), Train("Train") }
+enum class WidgetTap(val label: String) { Today("Today"), Goals("Calendar"), Sleep("Sleep"), Heart("Heart"), Trends("Trends"), Train("Train") }
 
 /**
  * Every widget drawing. The name is saved on the phone, so never rename an entry.
@@ -51,7 +51,6 @@ enum class WidgetDesign(
     Poster("Shape Poster", "Steps, sleep, heart and streak as big shapes.", WidgetSize.Large, WidgetGroup.Day, WidgetTap.Today),
     StreakStars("Streak Stars", "Days in a row, joined like stars.", WidgetSize.Wide, WidgetGroup.Day, WidgetTap.Goals, clear = true),
     Signals("Body Signals", "Five body signals next to your usual range.", WidgetSize.Wide, WidgetGroup.Day, WidgetTap.Sleep, clear = true),
-    AskBar("Ask Pulse", "Ask a question from your home screen.", WidgetSize.Strip, WidgetGroup.Day, WidgetTap.Ask),
     Band("My Band", "Band battery and last sync.", WidgetSize.Pill, WidgetGroup.Day, WidgetTap.Today),
     TinyStrip("Four tiny ones", "Steps, heart, sleep and sync in one row.", WidgetSize.Strip, WidgetGroup.Day, WidgetTap.Today),
 

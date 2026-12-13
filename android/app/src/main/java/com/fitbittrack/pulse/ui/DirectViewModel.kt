@@ -5,7 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fitbittrack.pulse.direct.BandAnchor
 import com.fitbittrack.pulse.direct.HeartDevice
-import com.fitbittrack.pulse.direct.LiveHeart
+import com.fitbittrack.pulse.direct.HeartHub
 import com.fitbittrack.pulse.direct.LiveState
 import com.fitbittrack.pulse.direct.LiveStepMath
 import com.fitbittrack.pulse.direct.LiveSteps
@@ -41,7 +41,7 @@ class DirectViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private val prefs = UiPrefsStore(app)
     private val lane = LocalLane.get(app)
-    private val heart = LiveHeart(app)
+    private val heart = HeartHub.get(app)
     private val phone = PhoneSteps(app)
 
     val laneStatus: StateFlow<LocalLaneStatus> = lane.status
@@ -52,18 +52,6 @@ class DirectViewModel(private val app: Application) : AndroidViewModel(app) {
     val liveHeartOn: StateFlow<Boolean> = prefs.liveHeart.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val bandKnown: StateFlow<Boolean> = prefs.heartBand.map { it != null }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val stepSensor: Boolean get() = phone.supported
-
-    init {
-        // Remember the band that worked, so the next time needs no search.
-        viewModelScope.launch {
-            heart.state.map { (it as? LiveState.Live)?.device }.distinctUntilChanged().collect { d ->
-                if (d != null) {
-                    byHand = false
-                    prefs.setHeartBand(d.address, d.name)
-                }
-            }
-        }
-    }
 
     // ---------- Health Connect ----------
 
@@ -139,51 +127,36 @@ class DirectViewModel(private val app: Application) : AndroidViewModel(app) {
 
     // ---------- live heart rate ----------
 
-    private var watchers = 0
-    private var auto: Job? = null
-    /** The user is searching or has stopped it: don't connect by itself meanwhile. */
-    private var byHand = false
+    /** How many of this screen's watches are open: they are given back if the view model goes away. */
+    private var mine = 0
 
     /** A page that shows live heart rate came on screen. Connects to the known band if the user switched that on. */
     fun watchHeart() {
-        watchers++
-        if (auto?.isActive == true) return
-        auto = viewModelScope.launch {
-            combine(prefs.liveHeart, prefs.heartBand) { on, band -> band.takeIf { on } }.distinctUntilChanged().collectLatest { band ->
-                if (band == null) return@collectLatest
-                while (true) {
-                    val s = heart.state.value
-                    if (!byHand && (s is LiveState.Off || s is LiveState.Failed)) heart.connect(band)
-                    delay(RETRY_MS)
-                }
-            }
-        }
+        mine++
+        heart.watch()
     }
 
-    /** The last page that shows it left the screen: the connection ends, so it never uses battery in the background. */
+    /** The page left the screen. The link stays only while something else still shows heart rate. */
     fun unwatchHeart() {
-        watchers = (watchers - 1).coerceAtLeast(0)
-        byHand = false
-        if (watchers > 0) return
-        auto?.cancel()
-        auto = null
-        heart.stop()
+        if (mine == 0) return
+        mine--
+        heart.unwatch()
     }
 
     fun setLiveHeart(on: Boolean) = viewModelScope.launch { prefs.setLiveHeart(on) }
 
-    fun searchBand() { byHand = true; heart.search() }
-    fun connectBand(d: HeartDevice) { byHand = true; heart.connect(d) }
-    fun stopBand() { byHand = true; heart.stop() }
+    fun searchBand() = heart.search()
+    fun connectBand(d: HeartDevice) = heart.connect(d)
+    fun stopBand() = heart.stop()
 
     override fun onCleared() {
-        heart.stop()
+        repeat(mine) { heart.unwatch() }
+        mine = 0
         phone.stop()
     }
 
     private companion object {
         const val POLL_MS = 10_000L
         const val TICK_MS = 5_000L
-        const val RETRY_MS = 30_000L
     }
 }

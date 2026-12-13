@@ -1,5 +1,13 @@
 package com.fitbittrack.pulse.ui.navigation
 
+import com.fitbittrack.pulse.run.RunMath
+import com.fitbittrack.pulse.run.RunScreens
+import com.fitbittrack.pulse.ui.run.RunBar
+import com.fitbittrack.pulse.ui.run.RunHistoryScreen
+import com.fitbittrack.pulse.ui.run.RunPagesViewModel
+import com.fitbittrack.pulse.ui.run.RunStartCard
+import com.fitbittrack.pulse.ui.run.RunSummaryScreen
+import androidx.compose.foundation.layout.Column
 import android.widget.Toast
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -45,13 +54,6 @@ import com.fitbittrack.pulse.AuthState
 import com.fitbittrack.pulse.ConfigSaver
 import com.fitbittrack.pulse.MainViewModel
 import com.fitbittrack.pulse.UiState
-import com.fitbittrack.pulse.chat.CHAT_FILE
-import com.fitbittrack.pulse.chat.ChatPrefs
-import com.fitbittrack.pulse.chat.ChatStore
-import com.fitbittrack.pulse.chat.ChatViewModel
-import com.fitbittrack.pulse.chat.TrainingAnswers
-import com.fitbittrack.pulse.chat.loadChatData
-import com.fitbittrack.pulse.chat.loadTrainingChat
 import com.fitbittrack.pulse.direct.GoogleHealthApp
 import com.fitbittrack.pulse.direct.LiveState
 import com.fitbittrack.pulse.reminders.ReminderPrefs
@@ -73,8 +75,6 @@ import com.fitbittrack.pulse.ui.screens.ActivityScreen
 import com.fitbittrack.pulse.ui.screens.AirScreen
 import com.fitbittrack.pulse.ui.screens.CalendarGoalsScreen
 import com.fitbittrack.pulse.ui.screens.CalendarScreen
-import com.fitbittrack.pulse.ui.screens.ChatScreen
-import com.fitbittrack.pulse.ui.screens.ChatSettingsScreen
 import com.fitbittrack.pulse.ui.screens.ConnectScreen
 import com.fitbittrack.pulse.ui.screens.CustomizeScreen
 import com.fitbittrack.pulse.ui.screens.DayScreen
@@ -112,14 +112,13 @@ import com.fitbittrack.pulse.ui.widget.art.WidgetTap
 import kotlin.reflect.KClass
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.io.File
 import java.time.LocalDate
 
 /** The five tabs. Each tab has one first page; pages opened from it sit on top of it. */
 private data class Tab(val route: Any, val type: KClass<*>, val label: String, val icon: ImageVector)
 
 /** Pages that always hide the tab bar. Others hide it while open via `barless`. */
-private val fullScreen = listOf(ConnectRoute::class, LiveHeartRoute::class, ChatRoute::class)
+private val fullScreen = listOf(ConnectRoute::class, LiveHeartRoute::class)
 
 private val tabs = listOf(
     Tab(TodayRoute, TodayRoute::class, "Today", PulseIcons.Today),
@@ -130,7 +129,11 @@ private val tabs = listOf(
 )
 
 @Composable
-fun PulseApp(state: UiState, viewModel: MainViewModel, widgetOpen: WidgetOpen? = null, onWidgetOpened: () -> Unit = {}) {
+fun PulseApp(
+    state: UiState, viewModel: MainViewModel, widgetOpen: WidgetOpen? = null, onWidgetOpened: () -> Unit = {},
+    /** A saved run to show, or the history: what the run screens ask for when they close. */
+    runOpen: String? = null, onRunOpened: () -> Unit = {},
+) {
     // Wait until we know whether an account was connected before, so Connect never flashes.
     if (state.auth is AuthState.Checking) {
         LoadingPage(PaddingValues())
@@ -144,6 +147,9 @@ fun PulseApp(state: UiState, viewModel: MainViewModel, widgetOpen: WidgetOpen? =
     val air: AirViewModel = viewModel()
     val train: TrainingViewModel = viewModel()
     val trainFiles: TrainingFilesViewModel = viewModel()
+    val runs: RunPagesViewModel = viewModel()
+    val openRun by runs.open.collectAsStateWithLifecycle()
+    val savedRuns by runs.saved.collectAsStateWithLifecycle()
     val signedIn = state.auth is AuthState.SignedIn
 
     // Real (cached) data whenever an account is connected, even offline; sample data otherwise.
@@ -192,24 +198,6 @@ fun PulseApp(state: UiState, viewModel: MainViewModel, widgetOpen: WidgetOpen? =
     // For saves started by a tap: they finish even if the page closes right after.
     val scope = rememberCoroutineScope()
 
-    // ---------- Ask Pulse ----------
-    val chat: ChatViewModel = viewModel(factory = viewModelFactory {
-        initializer {
-            ChatViewModel(
-                data = { day -> loadChatData(dash.repository, day, uiPrefs.prefs.first().units) },
-                // Sample chats are never kept.
-                prefs = { uiPrefs.chat.first().let { if (dash.isSample.value) it.copy(keep = false) else it } },
-                store = ChatStore(File(context.applicationContext.noBackupFilesDir, CHAT_FILE)),
-                training = { q, day -> TrainingAnswers.answer(q, loadTrainingChat(TrainingGraph.repository(context.applicationContext), day)) },
-            )
-        }
-    })
-    val chatPrefs by remember { uiPrefs.chat }.collectAsStateWithLifecycle(ChatPrefs())
-    // Sample and real answers are never mixed, and signing out empties the chat.
-    var chatSample by remember { mutableStateOf(isSample) }
-    LaunchedEffect(isSample) { if (chatSample != isSample) { chatSample = isSample; if (isSample) chat.deleteChats() else chat.newChat() } }
-    val ask: (String?) -> Unit = { nav.open(ChatRoute(it)) }
-
     // What the user told Pulse about themselves. The calendar follows their choice of goals.
     val personal by remember { uiPrefs.personal }.collectAsStateWithLifecycle(PersonalPrefs())
     LaunchedEffect(personal.calendarGoals) { dash.setCoreGoals(personal.calendarGoals) }
@@ -226,6 +214,12 @@ fun PulseApp(state: UiState, viewModel: MainViewModel, widgetOpen: WidgetOpen? =
             heart = { dash.repository.savedHeartRate(it) },
             showWorkouts = { workoutsChip = true },
             barless = { barless += it },
+            runCard = {
+                val open by runs.open.collectAsStateWithLifecycle()
+                val saved by runs.saved.collectAsStateWithLifecycle()
+                val units by rememberUpdatedState(state.prefs.units)
+                RunStartCard(open, saved?.firstOrNull(), units)
+            },
         )
     }
 
@@ -247,7 +241,6 @@ fun PulseApp(state: UiState, viewModel: MainViewModel, widgetOpen: WidgetOpen? =
             WidgetTap.Sleep -> nav.open(SleepRoute)
             WidgetTap.Heart -> nav.open(HeartRoute)
             WidgetTap.Trends -> nav.openTab(TrendsRoute)
-            WidgetTap.Ask -> nav.open(ChatRoute(widgetOpen.question))
             // In its own scope: this effect ends as soon as the tap is marked as handled.
             WidgetTap.Train -> {
                 nav.open(TrainRoute)
@@ -256,10 +249,21 @@ fun PulseApp(state: UiState, viewModel: MainViewModel, widgetOpen: WidgetOpen? =
         }
     }
 
+    LaunchedEffect(runOpen, destination != null) {
+        if (runOpen == null || destination == null) return@LaunchedEffect
+        onRunOpened()
+        // Runs need no account.
+        if (destination.hasRoute<ConnectRoute>()) nav.goHome()
+        nav.openTab(TodayRoute)
+        nav.open(RunHistoryRoute)
+        if (runOpen != RunScreens.HISTORY) nav.open(RunSummaryRoute(runOpen))
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            if (showBar) {
+            if (showBar) Column {
+                openRun?.let { RunBar(it) }
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     tabs.forEachIndexed { i, tab ->
                         NavigationBarItem(
@@ -342,7 +346,7 @@ fun PulseApp(state: UiState, viewModel: MainViewModel, widgetOpen: WidgetOpen? =
                         onOpenHeart = { nav.open(HeartRoute) },
                         onOpenBand = { nav.open(MyBandRoute) },
                         onOpenAir = { nav.open(AirRoute) },
-                        onAsk = ask,
+                        runCard = { RunStartCard(openRun, savedRuns?.firstOrNull(), state.prefs.units) },
                         train = {
                             val home by train.home.collectAsStateWithLifecycle()
                             TrainTodayCard(home, onOpen = { nav.open(TrainRoute) }, onStart = {
@@ -399,7 +403,7 @@ fun PulseApp(state: UiState, viewModel: MainViewModel, widgetOpen: WidgetOpen? =
                     onKnowMe = { nav.open(KnowMeRoute) }, onCalendarGoals = { nav.open(CalendarGoalsRoute) },
                     calendarGoalsLabel = personal.calendarGoals.sortedBy { it.ordinal }.joinToString(", ") { it.label },
                     onGoals = { nav.open(GoalsRoute) }, onCustomize = { nav.open(CustomizeRoute) }, onSync = { nav.open(SyncRoute) },
-                    onChat = { nav.open(ChatSettingsRoute) }, onWidgets = { nav.open(WidgetsRoute) }, onTraining = { nav.open(TrainSettingsRoute) },
+                    onWidgets = { nav.open(WidgetsRoute) }, onTraining = { nav.open(TrainSettingsRoute) },
                     onThemeChange = { viewModel.setTheme(it) }, onPrefsChange = { viewModel.setPrefs(it) },
                 )
             }
@@ -420,12 +424,12 @@ fun PulseApp(state: UiState, viewModel: MainViewModel, widgetOpen: WidgetOpen? =
                 val ui by remember(kind, range) { dash.metric(kind, range) }.collectAsStateWithLifecycle(null)
                 MetricScreen(
                     kind = kind, ui = ui, range = range, units = state.prefs.units, contentPadding = padding,
-                    onBack = { nav.back() }, onRange = { range = it }, onDay = openDay, onAsk = ask,
+                    onBack = { nav.back() }, onRange = { range = it }, onDay = openDay,
                 )
             }
             page<HeartRoute> {
                 val heart by dash.heartUi.collectAsStateWithLifecycle()
-                HeartScreen(heart, personal.maxHeartRate, isSample, padding, dash::setHeartRange, onOpenLive = { nav.open(LiveHeartRoute) }, onBack = { nav.back() }, onMetric = openMetric, onAsk = ask)
+                HeartScreen(heart, personal.maxHeartRate, isSample, padding, dash::setHeartRange, onOpenLive = { nav.open(LiveHeartRoute) }, onBack = { nav.back() }, onMetric = openMetric)
             }
             page<LiveHeartRoute> {
                 DisposableEffect(Unit) { barless++; onDispose { barless-- } }
@@ -441,12 +445,26 @@ fun PulseApp(state: UiState, viewModel: MainViewModel, widgetOpen: WidgetOpen? =
             }
             page<SleepRoute> {
                 val sleep by dash.sleepUi.collectAsStateWithLifecycle()
-                SleepScreen(sleep, padding, onBack = { nav.back() }, onMetric = openMetric, onAsk = ask)
+                SleepScreen(sleep, padding, onBack = { nav.back() }, onMetric = openMetric)
             }
             page<ActivityRoute> {
                 val activity by dash.activityUi.collectAsStateWithLifecycle()
                 val trained by train.progress.collectAsStateWithLifecycle()
-                ActivityScreen(activity, state.prefs.units, padding, onBack = { nav.back() }, inTrain = { w -> trained?.sameVisit(w.startMs, w.endMs)?.title })
+                ActivityScreen(
+                    activity, state.prefs.units, padding, onBack = { nav.back() },
+                    // A workout the user also logged in Pulse says so: a run counts before a strength workout.
+                    inTrain = { w -> savedRuns?.firstOrNull { RunMath.sameSession(it.startMs, it.endMs, w.startMs, w.endMs) }?.title ?: trained?.sameVisit(w.startMs, w.endMs)?.title },
+                )
+            }
+            page<RunHistoryRoute> {
+                RunHistoryScreen(runs, state.prefs.units, padding, onBack = { nav.back() }, onOpen = { nav.open(RunSummaryRoute(it)) })
+            }
+            page<RunSummaryRoute> { entry ->
+                val activity by dash.activityUi.collectAsStateWithLifecycle()
+                RunSummaryScreen(
+                    runs, entry.toRoute<RunSummaryRoute>().id, state.prefs.units, padding, onBack = { nav.back() },
+                    seenByBand = { run -> !isSample && activity?.workouts.orEmpty().any { RunMath.sameSession(run.startMs, run.endMs, it.startMs, it.endMs) } },
+                )
             }
             page<GoalsRoute> {
                 GoalsScreen(goals = goals, units = state.prefs.units, contentPadding = padding, onBack = { nav.back() }, onGoalsChange = { dash.setGoals(it) })
@@ -506,29 +524,6 @@ fun PulseApp(state: UiState, viewModel: MainViewModel, widgetOpen: WidgetOpen? =
                             note = "Your home screen can't add it from here. Hold an empty spot on it, choose Widgets, then Pulse."
                         }
                     },
-                )
-            }
-            page<ChatRoute> { entry ->
-                DisposableEffect(Unit) { barless++; onDispose { barless-- } }
-                val chatState by chat.state.collectAsStateWithLifecycle()
-                LaunchedEffect(chat) { chat.open() }
-                // A question passed in from another page is asked once, also after rotation.
-                var asked by rememberSaveable { mutableStateOf(false) }
-                LaunchedEffect(Unit) {
-                    val q = entry.toRoute<ChatRoute>().question
-                    if (!asked && q != null) { asked = true; chat.ask(q) }
-                }
-                ChatScreen(
-                    state = chatState, isSample = isSample, contentPadding = padding,
-                    onBack = { nav.back() }, onAsk = chat::ask, onNewChat = chat::newChat,
-                )
-            }
-            page<ChatSettingsRoute> {
-                ChatSettingsScreen(
-                    prefs = chatPrefs, contentPadding = padding,
-                    onBack = { nav.back() },
-                    onPrefs = { p -> scope.launch { uiPrefs.setChat(p) } },
-                    onDeleteChats = chat::deleteChats,
                 )
             }
             trainingPages(trainHost, padding)

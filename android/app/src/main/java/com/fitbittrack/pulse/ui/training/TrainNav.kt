@@ -78,6 +78,8 @@ class TrainHost(
     /** Saved heart rate of one day, or nothing while Pulse shows sample data. */
     val heart: (LocalDate) -> Flow<List<HeartRateSample>>,
     val showWorkouts: () -> Unit, val barless: (Int) -> Unit,
+    /** The run and walk card on the Train page. */
+    val runCard: @Composable () -> Unit = {},
 )
 
 /** Opens the Calendar with its Workouts chip on. */
@@ -144,6 +146,7 @@ fun NavGraphBuilder.trainingPages(h: TrainHost, padding: PaddingValues) {
                 onImport = { nav.open(ImportRoute) },
                 onSettings = { nav.open(TrainSettingsRoute) },
                 onBackup = { nav.open(BackupRoute) },
+                runCard = h.runCard,
             )
         } ?: LoadingPage(padding)
     }

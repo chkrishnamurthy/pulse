@@ -18,6 +18,7 @@ enum class Units { Metric, Imperial }
 enum class TodayCard(val label: String, val about: String) {
     Ring("Steps and goals", "Steps, goals and heart rate"),
     Train("Training", "Your next workout"),
+    Run("Run and walk", "Start one, or go back to it"),
     Band("Fitbit battery", "Percent at the last sync"),
     Air("Air outside", "Air quality near you"),
     Week("Last 7 days", "Your calendar goals"),

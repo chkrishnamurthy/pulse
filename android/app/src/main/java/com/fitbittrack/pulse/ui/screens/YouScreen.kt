@@ -60,7 +60,6 @@ fun YouScreen(
     calendarGoalsLabel: String,
     onCustomize: () -> Unit,
     onSync: () -> Unit,
-    onChat: () -> Unit,
     onWidgets: () -> Unit,
     onTraining: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
@@ -98,7 +97,6 @@ fun YouScreen(
             add { ListRow(PulseIcons.Gym, c.activeLabel, "Training", "Units, rest, reminder and backup", onClick = onTraining) }
             add { ListRow(PulseIcons.Layout, c.sleepLabel, "Today screen", "Cards, and goals on Home", onClick = onCustomize) }
             add { ListRow(PulseIcons.Layout, c.energyLabel, "Widgets", "Pictures of your day for the home screen", onClick = onWidgets) }
-            add { ListRow(PulseIcons.Chat, c.bodyLabel, "Ask Pulse", "What chat may read, your chats", onClick = onChat) }
             if (signedIn && !isSample) add {
                 ListRow(PulseIcons.Sync, if (sync.error != null) scheme.error else c.good, "Sync and data", if (sync.needsSignIn) "Sign in again" else if (sync.error != null) "Sync problem" else sync.lastSuccessLabel, onClick = onSync)
             }

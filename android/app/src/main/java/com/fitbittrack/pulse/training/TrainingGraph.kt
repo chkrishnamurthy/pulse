@@ -42,6 +42,8 @@ object TrainingGraph {
     private fun graph(context: Context): Graph = graph ?: synchronized(this) { graph ?: Graph(context.applicationContext).also { graph = it } }
 
     fun repository(context: Context): TrainingRepository = graph(context).repository
+    /** Runs and walks share the training database: it is never erased by signing out. */
+    fun runDao(context: Context) = graph(context).db.runDao()
     fun prefs(context: Context): TrainingPrefs = graph(context).prefs
     /** Exercises and animations from ExerciseDB (personal use only). */
     fun exerciseDb(context: Context): ExerciseDbStore = graph(context).exerciseDb

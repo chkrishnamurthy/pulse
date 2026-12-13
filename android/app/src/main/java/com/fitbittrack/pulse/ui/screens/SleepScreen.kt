@@ -22,7 +22,7 @@ import com.fitbittrack.pulse.ui.model.Stage
 import com.fitbittrack.pulse.ui.theme.PulseTheme
 
 @Composable
-fun SleepScreen(sleep: SleepUi?, contentPadding: PaddingValues, onBack: () -> Unit, onMetric: (MetricKind) -> Unit, onAsk: (String) -> Unit) {
+fun SleepScreen(sleep: SleepUi?, contentPadding: PaddingValues, onBack: () -> Unit, onMetric: (MetricKind) -> Unit) {
     val c = PulseTheme.colors
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     DetailPage("Sleep", contentPadding, onBack) {
@@ -59,6 +59,5 @@ fun SleepScreen(sleep: SleepUi?, contentPadding: PaddingValues, onBack: () -> Un
             MetricTile("Skin temperature", c.bodyLabel, Fmt.signedTemp(sleep.skinTempDeltaC), "C", Modifier.weight(1f), { onMetric(MetricKind.SkinTemp) }, size = 24)
             MetricTile("Heart variability", c.heartLabel, Fmt.whole(sleep.hrvMs), "ms", Modifier.weight(1f), { onMetric(MetricKind.Hrv) }, size = 24)
         }
-        AskChips("Ask about your sleep", listOf("How did I sleep this week?", "Did I get enough deep sleep?"), onAsk)
     }
 }

@@ -3,6 +3,7 @@ package com.fitbittrack.pulse.ui.training
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.fitbittrack.pulse.run.RunGraph
 import com.fitbittrack.pulse.training.EnrollmentEntity
 import com.fitbittrack.pulse.training.EdbEntity
 import com.fitbittrack.pulse.training.EdbStatus
@@ -309,10 +310,22 @@ class TrainingViewModel(private val app: Application) : AndroidViewModel(app) {
     fun preview(plannedId: String): Flow<List<SlotPreview>> = dao.plannedFlow(plannedId).map { p -> p?.let { repo.previewDay(it) }.orEmpty() }.flowOn(Dispatchers.Default)
 
     fun startPlanned(id: String, then: () -> Unit) = viewModelScope.launch {
+        if (runIsOpen()) return@launch
         if (repo.startPlanned(id) != null) { WorkoutService.start(app); then() }
     }
 
-    fun startEmpty(then: () -> Unit) = viewModelScope.launch { repo.startEmpty(); WorkoutService.start(app); then() }
+    fun startEmpty(then: () -> Unit) = viewModelScope.launch {
+        if (runIsOpen()) return@launch
+        repo.startEmpty(); WorkoutService.start(app); then()
+    }
+
+    /** Only one session is recorded at a time; says so instead of starting a second one. */
+    private suspend fun runIsOpen(): Boolean {
+        // An open workout is simply shown again.
+        if (dao.activeSessionNow() != null || RunGraph.repository(app).openNow() == null) return false
+        android.widget.Toast.makeText(app, "Finish and save your run or walk first.", android.widget.Toast.LENGTH_LONG).show()
+        return true
+    }
 
     /** The workout notification, again after Pulse was closed. */
     fun ensureService() = viewModelScope.launch { if (dao.activeSessionNow() != null) WorkoutService.start(app) }

@@ -6,8 +6,6 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.fitbittrack.pulse.chat.Area
-import com.fitbittrack.pulse.chat.ChatPrefs
 import com.fitbittrack.pulse.direct.HeartDevice
 import com.fitbittrack.pulse.ui.goals.GoalCalendar
 import com.fitbittrack.pulse.ui.goals.GoalMetric
@@ -40,8 +38,6 @@ class UiPrefsStore(private val context: Context) {
     private val liveHeartKey = booleanPreferencesKey("live_heart")
     private val bandAddressKey = stringPreferencesKey("heart_band")
     private val bandNameKey = stringPreferencesKey("heart_band_name")
-    private val chatKeepKey = booleanPreferencesKey("chat_keep")
-    private val chatOffKey = stringPreferencesKey("chat_areas_off") // "Sleep,Body"
     private val calGoalsKey = stringPreferencesKey("calendar_goals") // "Steps,Calories"
     private val ageKey = intPreferencesKey("age")
     private val topHrKey = intPreferencesKey("top_hr")
@@ -53,8 +49,12 @@ class UiPrefsStore(private val context: Context) {
         Session(p[connectedKey] ?: false, p[accountKey])
     }
 
-    /** The old AI's "download on Wi-Fi only" choice. The AI is gone, so its setting goes too. */
-    suspend fun forgetOldAiSetting() = context.uiPrefsStore.edit { it.remove(booleanPreferencesKey("chat_wifi_only")) }
+    /** Drops settings of the removed Ask Pulse chat. */
+    suspend fun forgetRemovedChat() = context.uiPrefsStore.edit {
+        it.remove(booleanPreferencesKey("chat_wifi_only"))
+        it.remove(booleanPreferencesKey("chat_keep"))
+        it.remove(stringPreferencesKey("chat_areas_off"))
+    }
 
     suspend fun setConnected(accountName: String?) = context.uiPrefsStore.edit {
         it[connectedKey] = true
@@ -93,19 +93,6 @@ class UiPrefsStore(private val context: Context) {
     }
 
     suspend fun setHeartBand(address: String, name: String) = context.uiPrefsStore.edit { it[bandAddressKey] = address; it[bandNameKey] = name }
-
-    val chat: Flow<ChatPrefs> = context.uiPrefsStore.data.map { p ->
-        val off = p[chatOffKey].orEmpty().split(",")
-        ChatPrefs(
-            keep = p[chatKeepKey] ?: false,
-            areas = Area.entries.filter { it.name !in off }.toSet(),
-        )
-    }
-
-    suspend fun setChat(c: ChatPrefs) = context.uiPrefsStore.edit {
-        it[chatKeepKey] = c.keep
-        it[chatOffKey] = Area.entries.filter { a -> a !in c.areas }.joinToString(",") { a -> a.name }
-    }
 
     val personal: Flow<PersonalPrefs> = context.uiPrefsStore.data.map { p ->
         val goals = p[calGoalsKey]?.split(",")?.mapNotNull { runCatching { GoalMetric.valueOf(it) }.getOrNull() }?.toSet()
@@ -184,8 +171,11 @@ internal fun decodeTodayCards(s: String): List<Pair<TodayCard, Boolean>> {
     // The Training card came later and is meant to be seen: it goes right behind the circle, switched on.
     val withTrain = if (saved.any { it.first == TodayCard.Train }) saved
     else saved.toMutableList().apply { add(indexOfFirst { it.first == TodayCard.Ring } + 1, TodayCard.Train to true) }
+    // So did Run and walk: right behind Training.
+    val withRun = if (withTrain.any { it.first == TodayCard.Run }) withTrain
+    else withTrain.toMutableList().apply { add(indexOfFirst { it.first == TodayCard.Train } + 1, TodayCard.Run to true) }
     // Other cards added in a later app version are appended, switched off.
-    return withTrain + TodayCard.entries.filter { c -> withTrain.none { it.first == c } }.map { it to false }
+    return withRun + TodayCard.entries.filter { c -> withRun.none { it.first == c } }.map { it to false }
 }
 
 internal fun decodeRingGoals(s: String?): Set<GoalMetric> =

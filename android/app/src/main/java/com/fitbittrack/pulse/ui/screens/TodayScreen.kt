@@ -1,5 +1,6 @@
 package com.fitbittrack.pulse.ui.screens
 
+import com.fitbittrack.pulse.ui.run.RollingNumber
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -116,8 +117,8 @@ fun TodayScreen(
     onOpenHeart: () -> Unit,
     onOpenBand: () -> Unit,
     onOpenAir: () -> Unit,
-    onAsk: (String?) -> Unit,
     train: @Composable () -> Unit,
+    runCard: @Composable () -> Unit,
 ) {
     val shown = prefs.todayCards.filter { it.second }.map { it.first }
     val goals = week.lastOrNull { it.date == today.date }
@@ -125,7 +126,7 @@ fun TodayScreen(
         PulsePage(contentPadding) {
             // Closer together than other pages, so the whole day fits on one screen.
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                HomeHeader(today.date, sync, isSample, onConnect, onOpenSync, onGetNewest) { onAsk(null) }
+                HomeHeader(today.date, sync, isSample, onConnect, onOpenSync, onGetNewest)
                 if (sync.firstSyncPending || sync.historyLabel != null) FirstSyncCard(sync)
 
                 homeRows(shown).forEach { row ->
@@ -146,8 +147,9 @@ fun TodayScreen(
                             WeekCard(week, goals, today.date, onCalendar, onDay)
                         }
                         TodayCard.Train in row -> train()
+                        TodayCard.Run in row -> runCard()
                         TodayCard.Tip in row -> today.insight?.let { i ->
-                            TipCard(i.title, i.body, i.positive) { onAsk(if ("heart" in i.title.lowercase()) "Is my resting heart rate normal for me?" else "How did I sleep this week?") }
+                            TipCard(i.title, i.body, i.positive)
                         }
                         else -> BodyCard(today, prefs.units, onMetric)
                     }
@@ -206,7 +208,7 @@ private fun largeText(): Boolean = LocalDensity.current.fontScale > 1.3f
 @Composable
 private fun HomeHeader(
     date: LocalDate, sync: SyncUi, isSample: Boolean,
-    onConnect: () -> Unit, onOpenSync: () -> Unit, onGetNewest: (() -> Unit)?, onAsk: () -> Unit,
+    onConnect: () -> Unit, onOpenSync: () -> Unit, onGetNewest: (() -> Unit)?,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -217,7 +219,6 @@ private fun HomeHeader(
         }
         if (isSample) SampleChip(onConnect) else SyncChip(sync, onOpenSync)
         if (onGetNewest != null) IconButton(onClick = onGetNewest) { Icon(PulseIcons.Sync, contentDescription = "Get newest data") }
-        IconButton(onClick = onAsk) { Icon(PulseIcons.Chat, contentDescription = "Ask Pulse") }
     }
 }
 
@@ -286,7 +287,9 @@ private fun StepsCard(g: GoalProgress, live: HomeLive, perHour: List<Long?>, now
                 }
                 Column(Modifier.width(size * 0.7f), horizontalAlignment = Alignment.CenterHorizontally) {
                     FitText("Steps", MaterialTheme.typography.labelLarge, c.label(tone))
-                    FitText(count, MaterialTheme.typography.headlineMedium.copy(fontSize = 48.sp, lineHeight = 54.sp), scheme.onSurface)
+                    // The digits roll when new steps come in; a long number gets smaller, so it stays inside the ring.
+                    val big = minOf(48f, size.value * 0.7f / (count.length.coerceAtLeast(1) * 0.6f) / LocalDensity.current.fontScale)
+                    RollingNumber(count, MaterialTheme.typography.headlineMedium.copy(fontSize = big.sp, lineHeight = (big * 1.125f).sp, fontFeatureSettings = "tnum"), scheme.onSurface)
                     FitText("of $target", MaterialTheme.typography.bodyMedium, scheme.onSurfaceVariant)
                     look.age?.let { age ->
                         FitText(
@@ -382,7 +385,7 @@ private fun GoalRow(g: GoalProgress, live: HomeLive, units: Units, now: Instant,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             FitLine(g.metric.label, MaterialTheme.typography.labelLarge, c.label(g.metric.tone), Modifier.weight(1f))
-            Text(value, style = MaterialTheme.typography.titleSmall, maxLines = 1, modifier = Modifier.alignByBaseline())
+            RollingNumber(value, MaterialTheme.typography.titleSmall, scheme.onSurface, Modifier.alignByBaseline())
             Text("/ $target", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.alignByBaseline())
         }
         ProgressBar(fraction.coerceIn(0f, 1f), c.fill(g.metric.tone), height = 6)
@@ -573,21 +576,19 @@ private fun WeekCard(week: List<DayGoals>, goals: DayGoals, today: LocalDate, on
 }
 
 @Composable
-private fun TipCard(title: String, body: String, positive: Boolean, onAsk: () -> Unit) {
+private fun TipCard(title: String, body: String, positive: Boolean) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().clip(CardShape).background(scheme.surfaceContainer)
-            .clickable(role = Role.Button, onClickLabel = "Ask about this", onClick = onAsk).padding(horizontal = Space.card, vertical = Space.gap),
+        Modifier.fillMaxWidth().clip(CardShape).background(scheme.surfaceContainer).padding(horizontal = Space.card, vertical = Space.gap),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(10.dp).background(if (positive) PulseTheme.colors.good else PulseTheme.colors.heart, CircleShape))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
-            // The first sentence: the numbers. The chat explains the rest.
+            // The first sentence: the numbers. Larger text shows it all.
             if (largeText()) Text(body, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
             else FitLine(body.substringBefore(". ").removeSuffix("."), MaterialTheme.typography.bodyMedium, scheme.onSurfaceVariant)
         }
-        Text("Ask", style = MaterialTheme.typography.labelLarge)
     }
 }
 

@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Pulse Run and Walk Plan</title>
+<meta name="claude:search" content="A build plan for adding run, walk and treadmill recording to the Pulse Android app. It shows the choices made, how the parts fit, the risks and fixes, the counting rules, the build steps and who tests what. Simple words with diagrams and tables.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#F3F5F8;--card:#FFFFFF;--ink:#111827;--sub:#556070;--line:#DCE2EA;
+--green:#2F7A12;--greenbg:#E5F1DA;--blue:#3446C4;--bluebg:#E4E8FB;--amber:#8A5100;--amberbg:#FBEED8;--red:#B3263F;--redbg:#FBE3E7;
+--body:system-ui,-apple-system,"Segoe UI",sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0C1118;--card:#151C27;--ink:#ECF0F6;--sub:#9AA6B8;--line:#263142;
+--green:#9ED36A;--greenbg:#1B2A14;--blue:#9AA8FF;--bluebg:#1C2340;--amber:#F2B35A;--amberbg:#2E2210;--red:#FF8FA2;--redbg:#36161D;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0C1118;--card:#151C27;--ink:#ECF0F6;--sub:#9AA6B8;--line:#263142;
+--green:#9ED36A;--greenbg:#1B2A14;--blue:#9AA8FF;--bluebg:#1C2340;--amber:#F2B35A;--amberbg:#2E2210;--red:#FF8FA2;--redbg:#36161D;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.55;padding:24px 16px 64px}
+.wrap{width:90%;margin:0 auto;display:flex;flex-direction:column;gap:30px}
+@media (max-width:700px){.wrap{width:100%}}
+h1,h2,h3{margin:0;letter-spacing:-.01em;text-wrap:balance}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.1}h2{font-size:clamp(21px,2.4vw,28px)}h3{font-size:17px}
+p{margin:0}.sub{color:var(--sub)}
+section{display:flex;flex-direction:column;gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
+.grid3{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr))}
+.pill{display:inline-block;font-size:13px;font-weight:700;border-radius:999px;padding:3px 12px;width:max-content;max-width:100%}
+.ok{background:var(--greenbg);color:var(--green)}.info{background:var(--bluebg);color:var(--blue)}.warn{background:var(--amberbg);color:var(--amber)}.no{background:var(--redbg);color:var(--red)}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.node{flex:1 1 150px;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:4px}
+.node small{color:var(--sub);font-size:13px;line-height:1.4}
+.node.a{border-color:var(--blue)}.node.b{border-color:var(--green)}.node.c{border-color:var(--amber)}.node.d{border-color:var(--red)}
+.arrow{display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:22px;flex:0 0 20px}
+.down{display:flex;justify-content:center;color:var(--sub);font-size:24px;line-height:1}
+@media (max-width:700px){.flow{flex-direction:column}.node{flex:none}.arrow{transform:rotate(90deg);flex:none}}
+.tbl{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:6px 14px}
+table{border-collapse:collapse;width:100%;font-size:15px;min-width:640px}
+th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font-size:13px;color:var(--sub)}
+ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:5px}
+.phase{border-left:6px solid var(--blue)}
+.phase .done{border-top:1px solid var(--line);padding-top:8px;font-size:14px}
+.num{display:inline-flex;width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--card);align-items:center;justify-content:center;font-weight:700;margin-right:8px;font-size:14px}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.88em;background:var(--bg);padding:1px 5px;border-radius:6px;overflow-wrap:anywhere}
+a{color:var(--blue)}
+</style>
+
+<div class="wrap">
+
+<header style="display:flex;flex-direction:column;gap:12px">
+<span class="pill info">Pulse · build plan · 13 December 2026 · no code written yet</span>
+<h1>Run, walk and treadmill: how to build it safely</h1>
+<p class="sub">Ten steps. Each step ends with the app building and its tests passing. No plan can promise "no bugs", so this one lists the traps found in your code and how each one is checked.</p>
+<p><a href="https://claude.ai/artifact/6kGGUhXCG9tXuSUZQWWLQx">Screen designs (mockups)</a></p>
+</header>
+
+<section>
+<h2>Your choices</h2>
+<div class="grid">
+<div class="card"><span class="pill info">Map</span><p>Real street map from a free map service.</p></div>
+<div class="card"><span class="pill info">Treadmill</span><p>Fix distance at the end. Typing speed is optional.</p></div>
+<div class="card"><span class="pill info">Voice and auto-pause</span><p>On for run and walk. No auto-pause on treadmill.</p></div>
+<div class="card"><span class="pill info">Start card</span><p>On Today and on Train.</p></div>
+<div class="card"><span class="pill info">Health Connect</span><p>Save sessions with the route.</p></div>
+<div class="card"><span class="pill info">Version 1</span><p>The designed screens, plus a distance or time target.</p></div>
+<div class="card"><span class="pill info">Live numbers</span><p>Fixed layout for each activity.</p></div>
+<div class="card"><span class="pill warn">Cardio fitness score</span><p>Test first, decide after. You run this test (step 9).</p></div>
+<div class="card"><span class="pill ok">Locked phone</span><p>Same live screen.</p></div>
+<div class="card"><span class="pill ok">Numbers</span><p>Digits roll when they change.</p></div>
+</div>
+</section>
+
+<section>
+<h2>How the parts fit</h2>
+<div class="flow">
+<div class="node a"><b>Phone GPS</b><small>distance, pace, map, climb</small></div>
+<div class="node c"><b>Phone step sensor</b><small>steps, cadence</small></div>
+<div class="node d"><b>Fitbit Air</b><small>heart rate over Bluetooth</small></div>
+<div class="node"><b>Your typing</b><small>treadmill speed, incline, distance</small></div>
+</div>
+<div class="down" aria-hidden="true">↓</div>
+<div class="flow"><div class="node b"><b>Recorder: <code>RunService</code> + <code>RunEngine</code></b><small>One owner of the session. Keeps going with the screen off. All the maths is plain code that can be tested without a phone.</small></div></div>
+<div class="down" aria-hidden="true">↓</div>
+<div class="flow">
+<div class="node b"><b>Screens</b><small>only show what the recorder says</small></div>
+<div class="node a"><b>Database on the phone</b><small>saved every 10 seconds</small></div>
+<div class="node c"><b>Notification and voice</b><small>pause, resume, each km</small></div>
+<div class="node d"><b>Health Connect</b><small>after you save</small></div>
+</div>
+<h3>Life of one session</h3>
+<div class="flow">
+<div class="node"><b>Get ready</b></div><div class="arrow">→</div>
+<div class="node"><b>3 2 1</b><small>can cancel</small></div><div class="arrow">→</div>
+<div class="node b"><b>Recording</b></div><div class="arrow">⇄</div>
+<div class="node c"><b>Paused</b><small>by you or auto-pause</small></div><div class="arrow">→</div>
+<div class="node a"><b>Finish</b><small>save or delete</small></div><div class="arrow">→</div>
+<div class="node a"><b>Saved</b></div>
+</div>
+<div class="flow"><div class="node d"><b>Cut off</b><small>Android stopped Pulse, or the phone restarted. At most the last 10 seconds are lost. When you open Pulse it asks: Resume or Finish.</small></div></div>
+</section>
+
+<section>
+<h2>Traps found in your code, and the fix</h2>
+<div class="tbl"><table>
+<thead><tr><th style="width:6%">#</th><th style="width:44%">What would go wrong</th><th style="width:50%">Fix</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Heart rate and steps <b>stop when the screen goes off</b>. <code>DirectViewModel</code> owns <code>LiveHeart</code> and <code>PhoneSteps</code> and stops them.</td><td>One shared, app-wide <code>LiveHeart</code> that counts its users. Screens, strength workout and recorder share it. Never two Bluetooth links. The recorder has its own step listener.</td></tr>
+<tr><td>2</td><td>Runs saved in <code>PulseDatabase</code> would be <b>erased</b> on sign-out or on a table change.</td><td>Put them in <code>TrainingDatabase</code>, version 3, with a tested move from version 2. Backup, restore and "delete all" include runs.</td></tr>
+<tr><td>3</td><td>Android 14 and newer will not let a location service <b>start again from the background</b>.</td><td>Start only from a visible screen. No "allow all the time" location. After a cut-off, ask Resume or Finish.</td></tr>
+<tr><td>4</td><td>Exact location is only asked for on Android 11 and older.</td><td>Remove that limit in the manifest. Add the location, Bluetooth-device, route and distance-writing permissions. The service asks only for what you allowed (no Bluetooth or no location must not crash it).</td></tr>
+<tr><td>5</td><td>Showing <code>MainActivity</code> over the lock would expose <b>all your health data</b>.</td><td>A separate <code>RunActivity</code> holds only the live screen. Finish and history need an unlock. It shows over the lock when it was the last screen open; if you were in another app, you get the notification. To be proven in step 4.</td></tr>
+<tr><td>6</td><td>A new Today card can stay hidden for people who already changed their card order.</td><td>Make <code>decodeTodayCards</code> add it, and test that.</td></tr>
+<tr><td>7</td><td>Writing steps to Health Connect would <b>count them twice</b>.</td><td>Write only the session, route and distance. Never steps or heart rate.</td></tr>
+<tr><td>8</td><td>The band or Google Health may show the <b>same run twice</b>.</td><td>If two overlap by more than half, show one. Nothing is deleted.</td></tr>
+<tr><td>9</td><td>GPS jumps make standing still look like moving.</td><td>Ignore weak and impossible points (rules below).</td></tr>
+<tr><td>10</td><td>A changed phone clock or a night run across midnight breaks the timer.</td><td>Measure time with the phone's uptime clock, not the wall clock.</td></tr>
+<tr><td>11</td><td>Voice is silent on newer Android without one manifest line.</td><td>Add the text-to-speech <code>queries</code> entry. Lower music while speaking.</td></tr>
+<tr><td>12</td><td>Screen readers would read rolling digits one by one.</td><td>Speak the whole value. No animation if the phone has animations off.</td></tr>
+<tr><td>13</td><td>A run and a strength workout open together fight for notification and sensors.</td><td>Allow only one at a time, with a clear message. (My call. Tell me if you want both.)</td></tr>
+<tr><td>14</td><td>With only <b>rough location</b> allowed, every GPS point fails the 20 m rule and the run shows 0 km.</td><td>Treat it as "no GPS": record time and steps, and say so on screen with a button to allow exact location.</td></tr>
+<tr><td>15</td><td>Signing out of Google also <b>removes all Health Connect access</b>, including run saving.</td><td>Runs stay on the phone. The next save asks for access again instead of failing quietly.</td></tr>
+</tbody></table></div>
+</section>
+
+<section>
+<h2>Counting rules</h2>
+<div class="grid3">
+<div class="card"><h3>Distance</h3><ul><li>Use a GPS point only if it is accurate to 20 m or better.</li><li>Drop jumps faster than 12 m/s (43 km/h).</li><li>Ignore tiny moves while standing.</li><li>Add nothing for the time you were paused.</li><li>Lost signal: join the gap with a straight line only if the speed is possible.</li></ul></div>
+<div class="card"><h3>Pace and splits</h3><ul><li>"Pace now" is the last 20 seconds.</li><li>Average uses moving time.</li><li>Each split is at exactly 1 km, or 1 mile if you use miles.</li><li>Auto-pause after 5 seconds still; resume after 3 seconds moving.</li></ul></div>
+<div class="card"><h3>Heart, steps, climb</h3><ul><li>Zones use your top heart rate from "Know me".</li><li>No band signal: show a dash, never an old number.</li><li>Cadence is steps in the last 30 seconds.</li><li>Climb uses the air-pressure sensor, else smoothed GPS.</li></ul></div>
+<div class="card"><h3>Treadmill</h3><ul><li>Typed speed wins. Without it: steps × step length.</li><li>At the end you type the machine's distance.</li><li>Splits and charts are stretched to match.</li><li>Pulse learns your step length from it.</li></ul></div>
+<div class="card"><h3>Calories</h3><ul><li>Standard walking and running formula, from speed, incline and body weight.</li><li>Weight comes from Health Connect, or you type it once.</li><li>No weight: show a dash, never a made-up number.</li></ul></div>
+<div class="card"><h3>Target and records</h3><ul><li>Distance or time target, with a voice note at half and at the end.</li><li>Records: longest, fastest 1 km, fastest 5 km.</li><li>Treadmill records are kept apart from outdoor ones.</li></ul></div>
+</div>
+</section>
+
+<section>
+<h2>Build steps</h2>
+<div class="grid3">
+
+<div class="card phase"><h3><span class="num">0</span>Safe starting point</h3><ul><li>First the unsaved work (chat removal, build-tool version 9.4.0) gets committed, with your OK. Later steps edit the same files.</li><li>Then the run feature is built in its own copy of the project (a worktree), so this shared folder's branch is never switched.</li><li>Step 1 only adds new files, so it can start before that.</li></ul><p class="done"><b>Done when:</b> the app builds and all current tests pass, before any new code.</p></div>
+
+<div class="card phase"><h3><span class="num">1</span>Maths and tests</h3><ul><li>New package <code>run/</code>: <code>RunModel</code>, <code>RunMath</code>, <code>RunEngine</code>.</li><li>Every counting rule above, with no Android code inside.</li></ul><p class="done"><b>Done when:</b> unit tests cover each rule, including no GPS, pauses, miles, midnight and clock change.</p></div>
+
+<div class="card phase"><h3><span class="num">2</span>Saving</h3><ul><li>Tables: run, pauses, GPS points, samples every 5 seconds.</li><li>Database version 3 and <code>RunRepository</code>.</li><li>Backup, restore, delete.</li></ul><p class="done"><b>Done when:</b> an emulator test upgrades a real version 2 database with no loss, and old backup files still open.</p></div>
+
+<div class="card phase"><h3><span class="num">3</span>Recorder</h3><ul><li>Shared <code>LiveHeart</code>; change its current users.</li><li><code>RunService</code>, notification, wake lock.</li><li>GPS with Google's location library (play-services-location 21.4.0).</li><li>Test-only fake GPS, steps and heart.</li></ul><p class="done"><b>Done when:</b> a 30-minute fake run records with the screen off, Pulse can be killed and resumed, and strength workouts still show heart rate.</p></div>
+
+<div class="card phase"><h3><span class="num">4</span>Live screens</h3><ul><li>Choose, permission, get ready, countdown.</li><li>Run, walk, treadmill, pause, touch lock.</li><li><code>RunActivity</code> over the lock screen.</li><li><code>RollingNumber</code> part.</li></ul><p class="done"><b>Done when:</b> each screen matches the design in dark and light, with large text, and nothing private shows over the lock.</p></div>
+
+<div class="card phase"><h3><span class="num">5</span>Finish, history, entry</h3><ul><li>Save, treadmill fix, summary, charts, splits, share picture.</li><li>History, records, merging doubles.</li><li>Start card on Today and Train.</li><li>"Run in progress" bar.</li></ul><p class="done"><b>Done when:</b> every button leads to the right screen for run, walk and treadmill, and Back never stops a run by accident.</p></div>
+
+<div class="card phase"><h3><span class="num">6</span>Street map</h3><ul><li>MapLibre 13.8.0 with OpenFreeMap. Free, no key.</li><li>Credit line stays visible.</li><li>No internet: draw your route line only.</li></ul><p class="done"><b>Done when:</b> the release build works, the app size increase is reported to you, and it works in flight mode.</p></div>
+
+<div class="card phase"><h3><span class="num">7</span>Health Connect</h3><ul><li>Running, walking and treadmill types, route, distance.</li><li>Ask permission only when you switch it on.</li><li>Delete in Pulse also deletes its record there.</li></ul><p class="done"><b>Done when:</b> saving twice makes one record, and Today's totals in Pulse do not change because of it.</p></div>
+
+<div class="card phase"><h3><span class="num">8</span>Voice and polish</h3><ul><li>Voice each km or mile, auto-pause, settings.</li><li>Rolling digits on Today's steps and goals too.</li></ul><p class="done"><b>Done when:</b> voice can be turned off, and Today still behaves as before.</p></div>
+
+<div class="card phase" style="border-left-color:var(--green)"><h3><span class="num">9</span>Full check</h3><ul><li>All tests, a release build, a code review of the whole change.</li><li>Walk through every screen on the emulator.</li><li>Then you try it outdoors.</li></ul><p class="done"><b>Done when:</b> the lists below are all ticked or clearly marked "not checked".</p></div>
+</div>
+</section>
+
+<section>
+<h2>Who checks what</h2>
+<div class="grid3">
+<div class="card"><span class="pill ok">I check: emulator (Pixel 8a)</span><ul><li>Screens, buttons, saving, database upgrade.</li><li>A replayed GPS route: distance within 2% of the known length.</li><li>Fake heart and steps.</li><li>Lock screen behaviour, notification, permissions refused.</li></ul></div>
+<div class="card"><span class="pill warn">You check: your phone and band</span><ul><li>Real heart rate from the Fitbit Air with the screen off.</li><li>Real step counting, pocket and treadmill.</li><li>A real outdoor route compared with Google Health.</li><li>A 1-hour run: battery used, and no cut-off.</li><li>Google Health does not count the distance twice.</li></ul></div>
+<div class="card"><span class="pill info">You check: cardio fitness score</span><ul><li>Record an outdoor run of 10 minutes or more in Pulse only, with Health Connect saving on.</li><li>Over the next days, see if Google Health's score updates.</li><li>If not: use Google Health for a run when you want it updated.</li></ul></div>
+</div>
+</section>
+
+<section>
+<h2>Kept out of version 1</h2>
+<div class="flow">
+<div class="node"><b>Intervals</b></div><div class="node"><b>Live place sharing</b></div><div class="node"><b>Widget Start button</b></div><div class="node"><b>Choose your own numbers</b></div><div class="node"><b>Any AI or coach</b></div>
+</div>
+<p class="sub">Privacy: your route stays on the phone. The map service learns which area you look at. A route also goes to Health Connect (if on) and into your own backup file.</p>
+</section>
+
+<section>
+<h2>Sources</h2>
+<p class="sub"><a href="https://developer.android.com/develop/background-work/services/fgs/service-types">Android service types</a> · <a href="https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start">Background start limits</a> · <a href="https://developer.android.com/health-and-fitness/health-connect/features/exercise-routes">Health Connect routes</a> · <a href="https://developer.android.com/reference/android/speech/tts/TextToSpeech">Text to speech</a> · <a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://maplibre.org/maplibre-native/android/examples/getting-started/">MapLibre for Android</a></p>
+</section>
+
+</div>

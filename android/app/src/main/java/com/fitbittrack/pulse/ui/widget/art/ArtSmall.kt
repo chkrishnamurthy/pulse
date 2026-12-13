@@ -6,31 +6,6 @@ import com.fitbittrack.pulse.ui.goals.GoalMetric
 /** Small and quick widgets. */
 internal object ArtSmall {
 
-    /** Shown on the Ask Pulse widget. Taps send the number, so only these questions can be asked from outside the app. */
-    val QUESTIONS = listOf("How did I sleep?", "Am I on track today?", "How is my heart this week?")
-    private val SHORT = listOf("How did I sleep?", "Am I on track?", "My heart this week")
-
-    /** Where the three question buttons begin and end, as shares of the width. The tap areas use the same. */
-    val ASK_SPLIT = listOf(0f, 0.335f, 0.625f, 1f)
-
-    fun askBar(a: Art) {
-        a.ground("#141B26")
-        val mid = a.h * 0.51f
-        a.rect(20f, 18f, a.w - 40, mid - 18, "#0B1018", (mid - 18) / 2)
-        val y = 18 + (mid - 18) / 2
-        a.stroke("M46 ${y + 2}H58L66 ${y - 15}L76 ${y + 15}L84 ${y + 2}H96", "#FF5C74", 6f)
-        a.text("Ask Pulse about your health", 122f, y - 18, 30f, "#C2C9DA", 36f, 500, max = a.w - 170)
-        val top = mid + 12
-        val bh = a.h - 18 - top
-        val inner = a.w - 40
-        listOf("#2A2F63" to "#DDE1FF", "#4A3410" to "#FFDFA3", "#4A1823" to "#FFC9D1").forEachIndexed { i, (bg, ink) ->
-            val x0 = 20 + inner * ASK_SPLIT[i] + if (i == 0) 0f else 7f
-            val x1 = 20 + inner * ASK_SPLIT[i + 1] - if (i == 2) 0f else 7f
-            a.rect(x0, top, x1 - x0, bh, bg, bh / 2)
-            a.text(SHORT[i], (x0 + x1) / 2, top + bh / 2 - 16, 27f, ink, 32f, 600, Align.Center, x1 - x0 - 32)
-        }
-    }
-
     fun band(a: Art, d: ArtData) {
         a.ground("#DDF5E8")
         a.mid {

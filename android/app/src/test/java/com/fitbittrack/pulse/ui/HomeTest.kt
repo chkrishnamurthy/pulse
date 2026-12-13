@@ -80,11 +80,11 @@ class HomeTest {
         assertEquals(fresh, decodeTodayCards(""))
     }
 
-    @Test fun `saved order and switches are kept, new cards come last and off, Training comes behind the circle and on`() {
+    @Test fun `saved order and switches are kept, new cards come last and off, Training and runs come behind the circle and on`() {
         val cards = decodeTodayCards("Band:1,Ring:0,Air:1")
-        assertEquals(listOf(TodayCard.Band to true, TodayCard.Ring to false, TodayCard.Train to true, TodayCard.Air to true), cards.take(4))
+        assertEquals(listOf(TodayCard.Band to true, TodayCard.Ring to false, TodayCard.Train to true, TodayCard.Run to true, TodayCard.Air to true), cards.take(5))
         assertEquals(TodayCard.entries.toSet(), cards.map { it.first }.toSet())
-        assertEquals(setOf(false), cards.drop(4).map { it.second }.toSet())
+        assertEquals(setOf(false), cards.drop(5).map { it.second }.toSet())
     }
 
     @Test fun `the circle starts with steps and calories and always has a goal`() {

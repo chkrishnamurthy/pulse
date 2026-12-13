@@ -100,6 +100,7 @@ fun TrainScreen(
     onImport: () -> Unit,
     onSettings: () -> Unit,
     onBackup: () -> Unit,
+    runCard: @Composable () -> Unit = {},
 ) {
     val c = PulseTheme.colors
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -119,10 +120,12 @@ fun TrainScreen(
             BigChoice(PulseIcons.Note, c.active, "Make a plan", "Choose weeks, days and exercises", onNewPlan)
             BigChoice(PulseIcons.Gym, c.move, "Start an empty workout", "Log now, plan later", onEmpty)
             BigChoice(PulseIcons.File, c.sleep, "Bring in old workouts", "From a file you saved", onImport)
+            runCard()
             return@DetailPage
         }
         val plan = home.plan
         val next = plan?.next
+        runCard()
         PulseCard {
             when {
                 home.active != null -> {

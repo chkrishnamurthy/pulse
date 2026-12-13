@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the pictures made for sharing can ever leave the app this way. -->
+<paths>
+    <cache-path name="share" path="share/" />
+</paths>

@@ -38,6 +38,19 @@ class ExerciseDbDeviceTest {
         context.deleteDatabase(name)
     }
 
+    @Test fun upgradeToRunsKeepsEverything() {
+        val name = "migration-runs-test.db"
+        helper.createDatabase(name, 2).use { db ->
+            db.execSQL("INSERT INTO session (id, plannedId, title, planTitle, week, startMs, endMs, zone, date, state, source, feeling, note, restEndsMs, restTotalSec, changedMs, timeUnsure) VALUES ('s1', NULL, 'Day 1', NULL, NULL, 1, 2, 'Asia/Kolkata', '2026-11-20', 'Finished', 'Pulse', NULL, '', NULL, 0, 2, 0)")
+        }
+        helper.runMigrationsAndValidate(name, 3, true).use { db ->
+            db.query("SELECT COUNT(*) FROM session").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+            db.query("SELECT COUNT(*) FROM run").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+            db.query("SELECT COUNT(*) FROM run_chunk").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        }
+        context.deleteDatabase(name)
+    }
+
     @Test fun mergeTiesAddsAndSurvivesBackup() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(context, TrainingDatabase::class.java).build()
         try {

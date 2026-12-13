@@ -263,7 +263,6 @@ object ArtRenderer {
         WidgetDesign.Poster -> ArtDay.poster(a, d)
         WidgetDesign.StreakStars -> ArtDay.streakStars(a, d)
         WidgetDesign.Signals -> ArtDay.signals(a, d)
-        WidgetDesign.AskBar -> ArtSmall.askBar(a)
         WidgetDesign.Band -> ArtSmall.band(a, d)
         WidgetDesign.TinyStrip -> ArtSmall.tinyStrip(a, d)
         WidgetDesign.TinySteps -> ArtSmall.tinySteps(a, d)

@@ -37,7 +37,15 @@
     <!-- Android 11 and older only: a Bluetooth search needs these there. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+
+    <!-- Runs and walks: distance, pace and the route, only while one is being recorded or set up. Also the Bluetooth search on Android 11 and older. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- The same recording keeps the band's heart rate coming with the screen off. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- Adds saved runs to Health Connect, with their route. Asked only when the user switches that on. -->
+    <uses-permission android:name="android.permission.health.WRITE_EXERCISE_ROUTE" />
+    <uses-permission android:name="android.permission.health.WRITE_DISTANCE" />
 
     <!-- Air quality near you: rough location only, only while Pulse is open. Asked only when the user switches it on. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -49,6 +57,10 @@
         <package android:name="com.google.android.apps.healthdata" />
         <!-- Google Health (the former Fitbit app): "Get newest data" opens it, so it syncs the band. -->
         <package android:name="com.fitbit.FitbitMobile" />
+        <!-- The voice that says each kilometre. -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
     </queries>
 
     <!-- allowBackup=false: health data must never go to cloud backups. -->
@@ -72,6 +84,19 @@
             </intent-filter>
         </activity>
 
+        <!-- Set up, record and save a run or walk. It may show over the lock screen while recording; nothing else of Pulse does. -->
+        <!-- showWhenLocked here lets a tap on the notification open it without unlocking; the screen itself switches it off unless a session is running. -->
+        <activity android:name=".ui.run.RunActivity" android:exported="false" android:launchMode="singleTop" android:showWhenLocked="true" />
+
+        <!-- Hands out the picture of a run to the app the user shares it with, and nothing else. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/share_paths" />
+        </provider>
+
         <!-- Health Connect's "privacy policy" link: Android 13 and older, then Android 14 and newer. -->
         <activity android:name=".PermissionsRationaleActivity" android:exported="true">
             <intent-filter>
@@ -90,6 +115,7 @@
         </activity-alias>
 
         <service android:name=".training.WorkoutService" android:exported="false" android:foregroundServiceType="health" />
+        <service android:name=".run.RunService" android:exported="false" android:foregroundServiceType="location|health|connectedDevice" />
         <!-- WorkManager's own service, for the "Download all" animations job (EdbWorker). -->
         <service android:name="androidx.work.impl.foreground.SystemForegroundService" android:foregroundServiceType="dataSync" tools:node="merge" />
 

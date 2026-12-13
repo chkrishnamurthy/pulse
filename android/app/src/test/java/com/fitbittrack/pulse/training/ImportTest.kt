@@ -1,7 +1,5 @@
 package com.fitbittrack.pulse.training
 
-import com.fitbittrack.pulse.chat.TrainingAnswers
-import com.fitbittrack.pulse.chat.TrainingChatData
 import com.fitbittrack.pulse.ui.model.TodayCard
 import com.fitbittrack.pulse.ui.prefs.decodeTodayCards
 import com.fitbittrack.pulse.ui.training.findExercises
@@ -189,35 +187,6 @@ class BackupTest {
     }
 }
 
-class TrainingAnswersTest {
-    private val today = LocalDate.of(2026, 11, 24)
-    private fun s(id: String, day: Long, ex: String, kg: Int, reps: Int) = DatedSet(id, today.minusDays(day), ex, DoneSet(SetKind.Working, kg * 1000, reps))
-    private val d = TrainingChatData(
-        today, listOf(s("a", 21, "bench", 60, 5), s("b", 7, "bench", 65, 5), s("b", 7, "row", 50, 8)), mapOf("bench" to "Barbell Bench Press - Medium Grip", "row" to "Bent Over Barbell Row"),
-        emptyList(), "Upper A" to today, "Strength Base", WeightUnit.Kg, Locale.US,
-    )
-
-    @Test fun `bench question gives the estimated lift`() {
-        val a = TrainingAnswers.answer("How is my bench press?", d)!!
-        assertEquals("75.8", a.big)
-        assertEquals("kg", a.unit)
-        assertTrue(a.direct, "up 5.8 kg since 3 November" in a.direct)
-        assertEquals(2, a.bars.size)
-    }
-
-    @Test fun `next workout and records`() {
-        assertTrue(TrainingAnswers.answer("When is my next workout?", d)!!.direct.contains("Upper A, today"))
-        assertTrue(TrainingAnswers.answer("next workout", d.copy(next = null))!!.direct.contains("No workout is planned"))
-        assertNotNull(TrainingAnswers.answer("What are my records?", d))
-    }
-
-    @Test fun `other questions are left to the rest of the chat`() {
-        for (q in listOf("How did I sleep?", "How many steps today?", "Is my resting heart rate normal for me?", "How many workouts did I do this week?", "How close am I to my calorie goal?", "Compare my steps with last week", "How many floors did I climb?")) assertNull(q, TrainingAnswers.answer(q, d))
-    }
-
-    @Test fun `an exercise never done is said plainly`() = assertFalse(TrainingAnswers.answer("How is my squat?", d)!!.hasData)
-}
-
 class TodayCardTest {
     @Test fun `the training card appears once, behind the circle`() {
         val cards = decodeTodayCards("Band:1,Ring:1,Air:0")
@@ -225,6 +194,8 @@ class TodayCardTest {
         assertTrue(cards.first { it.first == TodayCard.Train }.second)
         assertEquals(1, cards.count { it.first == TodayCard.Train })
         assertFalse("hidden stays hidden", decodeTodayCards("Ring:1,Train:0").first { it.first == TodayCard.Train }.second)
+        assertEquals(listOf(TodayCard.Ring, TodayCard.Train, TodayCard.Run), decodeTodayCards("Ring:1,Train:1,Air:1").take(3).map { it.first })
+        assertFalse("hidden runs stay hidden", decodeTodayCards("Ring:1,Run:0").first { it.first == TodayCard.Run }.second)
     }
 }
 

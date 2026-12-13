@@ -136,7 +136,7 @@ private fun cardColor(card: TodayCard): androidx.compose.ui.graphics.Color {
     val c = PulseTheme.colors
     return when (card) {
         TodayCard.Ring -> c.move
-        TodayCard.Train -> c.active
+        TodayCard.Train, TodayCard.Run -> c.active
         TodayCard.Band, TodayCard.Air, TodayCard.Body -> c.body
         TodayCard.Week -> c.energy
         TodayCard.Tip -> c.good

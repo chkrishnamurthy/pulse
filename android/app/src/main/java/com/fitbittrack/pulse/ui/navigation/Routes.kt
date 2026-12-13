@@ -21,8 +21,6 @@ import kotlinx.serialization.Serializable
 @Serializable data object CustomizeRoute
 @Serializable data object SyncRoute
 @Serializable data object AirRoute
-@Serializable data class ChatRoute(val question: String? = null)
-@Serializable data object ChatSettingsRoute
 @Serializable data object WidgetsRoute
 /** [id] = a widget already on the home screen; otherwise a new one of [design]. */
 @Serializable data class WidgetSetupRoute(val design: String? = null, val id: Int = 0)
@@ -96,3 +94,5 @@ sealed interface ExercisePick {
 @Serializable data object BackupRoute
 @Serializable data object TrainSettingsRoute
 @Serializable data object TrainAnimationsRoute
+@Serializable data object RunHistoryRoute
+@Serializable data class RunSummaryRoute(val id: String)
